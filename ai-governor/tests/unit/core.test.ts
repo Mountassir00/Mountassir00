@@ -109,6 +109,15 @@ describe('redaction', () => {
     store.ingest([{ v: 1, id: 'x', ts: 1, type: 'flow', origin: { kind: 'agent', id: 'a' }, status: 'info', confidentiality: 'internal', nature: 'demo', sourceId: 's', summary: 'token=sk-ant-admin01-zzzzzzzzzzzz' }]);
     expect(store.getEvents()[0].summary).not.toContain('sk-ant');
   });
+
+  it('masks secrets in an imported catalog too', () => {
+    const parsed = parseClaudeCodeTranscripts([{ name: 's.jsonl', text: JSON.stringify({ type: 'user', timestamp: '2026-11-24T10:00:00Z', sessionId: 's1', cwd: '/home/me/sk-ant-api03-abcdefghijklmnop', message: { content: 'hi' } }) }]);
+    const store = new EventStore();
+    store.setCatalog('cc', parsed.catalog);
+    store.ingest(parsed.events);
+    expect(JSON.stringify(store.getCatalog())).not.toContain('sk-ant-api03');
+    expect(JSON.stringify(store.getEvents())).not.toContain('sk-ant-api03');
+  });
 });
 
 describe('command gateway', () => {

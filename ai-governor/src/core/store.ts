@@ -54,7 +54,8 @@ export class EventStore {
   getVersion = () => this.version;
 
   setCatalog(sourceId: string, catalog: Catalog) {
-    this.catalogs.set(sourceId, catalog);
+    // Same redaction as events: an imported catalog carries folder and model names.
+    this.catalogs.set(sourceId, redactDeep(catalog));
     this.mergedCatalog = [...this.catalogs.values()].reduce(mergeCatalogs, EMPTY_CATALOG);
     this.notify();
   }

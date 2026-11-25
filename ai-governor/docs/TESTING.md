@@ -3,7 +3,7 @@
 ## Lancer
 
 ```bash
-npm run check                 # TypeScript strict + 37 tests unitaires + build
+npm run check                 # TypeScript strict + 38 tests unitaires + build
 npm run build && npm run test:e2e   # Playwright (Chromium) + axe-core
 ```
 
@@ -16,7 +16,7 @@ Le rapport détaillé (JSON) et les captures sont écrits dans `tests/e2e/output
 | Schéma | Événements invalides rejetés, valides acceptés |
 | Démo | ≥ 3 000 événements, 100 % `demo`, déterministe, jamais dans le futur |
 | Projection & replay | `projectAt(t)` identique à un repli complet, en accès direct et en lecture continue ; le replay ne modifie pas l'état en direct ; déduplication ; lot hors ordre |
-| Expurgation | Clés Anthropic, jetons GitHub, `Bearer`, `password=` masqués avant le journal |
+| Expurgation | Clés Anthropic, jetons GitHub, `Bearer`, `password=` masqués avant le journal ; même expurgation sur le catalogue importé (noms de dossiers, modèles) |
 | Passerelle de commandes | Replay = lecture seule ; source en lecture seule ; permissions par rôle ; refus des dépenses depuis un double-clic/glisser ; saisie « CONFIRMER » pour les modifications durables |
 | Sélecteurs | Conservation des totaux par intervalle ; avant/après refuse de conclure sur petit échantillon ; estimation de coût |
 | Import Claude Code | Aucun contenu de message, commande ou réponse conservé ; usage dédupliqué par message ; erreurs d'outils ; import réel du journal local sans rejet |
@@ -36,6 +36,8 @@ Le rapport détaillé (JSON) et les captures sont écrits dans `tests/e2e/output
 | Tâches longues sur 3 s | ≤ 6 ; scènes WebGL : ≤ 12 |
 | Aucune navigation (rechargement) pendant les bascules | 0 |
 | Journal d'événements | jamais réinitialisé |
+| Politique de sécurité du contenu (CSP) présente dans la build, `connect-src 'self'` | oui |
+| Requêtes vers un autre domaine que l'application | 0 |
 | Requêtes vers un fournisseur LLM depuis l'interface | 0 |
 | axe (WCAG 2.1 A/AA) : toutes les vues en clair et en sombre, centre de décision, galerie, studio, builder, données, réglages | aucune violation « serious » ou « critical » |
 | Replay | boutons GO / NO GO / TEST désactivés |
@@ -45,7 +47,7 @@ Le rapport détaillé (JSON) et les captures sont écrits dans `tests/e2e/output
 
 ## Derniers résultats (25 nov. 2026, Chromium headless sans GPU, 1440×900, données de démonstration)
 
-**Unitaires : 37/37. Bout en bout : 52/52** (5 vues, aucune erreur JavaScript).
+**Unitaires : 38/38. Bout en bout : 54/54** (5 vues, aucune erreur JavaScript).
 
 | Vue | Bascule (horloge murale) | Images/s | Tâches longues (3 s) | Nœuds DOM | CPU occupé |
 |---|---|---|---|---|---|
