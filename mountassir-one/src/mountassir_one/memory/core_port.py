@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Optional, Protocol
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..domain.classification import Classification, SensitiveCategory, effective
 from ..domain.records import DataDomain, InformationRecord, RecordState
@@ -51,7 +51,7 @@ class Query(BaseModel):
     text: Optional[str] = None
     subject_id: Optional[str] = None
     predicate: Optional[str] = None
-    limit: int = 20
+    limit: int = Field(default=20, ge=1, le=100)  # plafond de résultats par requête
 
 
 class CorePort(Protocol):

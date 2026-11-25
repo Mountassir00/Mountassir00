@@ -84,7 +84,7 @@ class InformationRecord(BaseModel):
     subject_ids: tuple[str, ...]
     domain: DataDomain
     predicate: str = Field(min_length=1)
-    content: str
+    content: str = Field(max_length=10_000)  # borne anti-saturation, alignée sur CORE
     status: EpistemicStatus
     classification: Optional[Classification]
     categories: frozenset[SensitiveCategory] = frozenset()

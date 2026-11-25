@@ -3,7 +3,7 @@ name = "mountassir-one"
 version = "0.1.0"
 description = "MOUNTASSIR ONE — fondations V0 : classification, politiques de divulgation, mémoire gouvernée, autonomie, audit."
 requires-python = ">=3.11"
-dependencies = ["pydantic>=2.6"]
+dependencies = ["pydantic>=2.6,<3"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

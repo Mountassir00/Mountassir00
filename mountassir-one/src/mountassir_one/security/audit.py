@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import os
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Optional
@@ -77,7 +78,8 @@ class AuditLog:
         entry = AuditEntry(**{**asdict(draft), "rule_ids": draft.rule_ids, "record_ids": draft.record_ids, "mac": self._mac(draft)})
         self.entries.append(entry)
         if self._path is not None:
-            with self._path.open("a", encoding="utf-8") as fh:
+            fd = os.open(self._path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)  # lisible du seul propriétaire
+            with os.fdopen(fd, "a", encoding="utf-8") as fh:
                 fh.write(json.dumps(asdict(entry), ensure_ascii=False, default=list) + "\n")
         return entry
 

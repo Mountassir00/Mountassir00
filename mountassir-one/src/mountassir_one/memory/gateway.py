@@ -15,6 +15,7 @@ Le journal d'audit ne contient jamais le contenu.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from typing import Optional
 
@@ -49,6 +50,11 @@ class WriteResult:
     duplicate_of: Optional[str] = None
 
 
+def _digest(rec: InformationRecord) -> str:
+    # empreinte seule : on se souvient d'un rejet sans conserver le contenu rejeté
+    return hashlib.sha256(f"{sorted(rec.subject_ids)}|{rec.predicate}|{normalize(rec.content).strip()}".encode()).hexdigest()
+
+
 def _same_claim(a: InformationRecord, b: InformationRecord) -> bool:
     return set(a.subject_ids) == set(b.subject_ids) and a.predicate == b.predicate
 
@@ -58,6 +64,8 @@ class MemoryGateway:
         self._core = core
         self._audit = audit
         self._ks = killswitch
+        # shortcut: en mémoire vive, perdu au redémarrage ; à persister avec l'adaptateur CORE.
+        self._rejected: set[str] = set()
 
     # -- écriture --------------------------------------------------------------------
     def submit(self, session: Session, record: InformationRecord) -> WriteResult:
@@ -72,6 +80,19 @@ class MemoryGateway:
             raise MemoryWriteError("seul le propriétaire authentifié peut affirmer un fait vérifié.")
         if record.state not in (RecordState.ACTIVE, RecordState.PENDING_VALIDATION):
             raise MemoryWriteError("état initial invalide : la passerelle décide de l'état.")
+
+        if self._core.get(record.id) is not None:  # sinon un tiers écraserait une info existante
+            self._audit.append(actor, "memory.submit", "deny", ("MEM-ID-COLLISION",), (record.id,))
+            raise MemoryWriteError("identifiant déjà utilisé : une écriture ne remplace jamais un enregistrement.")
+        if not session.is_owner and (record.provenance.asserted_by != actor or record.provenance.source_kind in OWNER_SOURCES):
+            self._audit.append(actor, "memory.submit", "deny", ("MEM-PROVENANCE-FORGED",))
+            raise MemoryWriteError("la provenance doit désigner l'auteur réel de l'écriture.")
+        if record.provenance.source_kind == SourceKind.AI_INFERENCE and set(record.subject_ids) - {OWNER_ID}:
+            self._audit.append(actor, "memory.submit", "deny", ("MEM-NO-THIRD-PARTY-PROFILING",))
+            raise MemoryWriteError("aucune inférence de l'IA sur un tiers (pas de profil psychologique, §25).")
+        if _digest(record) in self._rejected:
+            self._audit.append(actor, "memory.submit", "deny", ("MEM-ALREADY-REJECTED",))
+            raise MemoryWriteError("contenu déjà rejeté par le propriétaire.")
 
         rules: list[str] = []
         live = [r for r in self._core.scan() if r.state in (RecordState.ACTIVE, RecordState.PENDING_VALIDATION)]
@@ -122,6 +143,7 @@ class MemoryGateway:
         rec = self._owner_action(session, "memory.reject", record_id)
         if rec.state not in (RecordState.PENDING_VALIDATION, RecordState.QUARANTINED):
             raise MemoryWriteError("seul un enregistrement en attente ou en quarantaine peut être rejeté.")
+        self._rejected.add(_digest(rec))
         self._core.tombstone(record_id)
         self._audit.append(session.principal.id, "memory.reject", "allow", ("MEM-OWNER-VALIDATION",), (record_id,))
 
