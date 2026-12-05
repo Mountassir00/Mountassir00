@@ -6,6 +6,7 @@ import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { AnimatedNumber, IconDecision, IconFilter, IconUpload, NatureBadge } from '@ds';
 import { fmtPct, type DataNature, type HostApi } from '@sdk';
 import { GArrowDown, GArrowUp, GReplay } from './glyphs';
+import type { BriefItem } from './briefing';
 
 export interface HeroMetric {
   id: string;
@@ -119,5 +120,22 @@ export function QuickActions({ host, pending }: { host: HostApi; pending: number
         </button>
       ))}
     </nav>
+  );
+}
+
+export function Briefing({ items, host }: { items: BriefItem[]; host: HostApi }) {
+  const [head, ...rest] = items;
+  const go = head?.id === 'decisions' ? () => host.openDecisions() : head?.id === 'failed' ? () => host.openView('kanban') : undefined;
+  return (
+    <section className="cc-brief" aria-label="Briefing" aria-live="polite">
+      <span className="cc-brief__kicker">Briefing</span>
+      <p className="cc-brief__head">{head ? head.text.charAt(0).toUpperCase() + head.text.slice(1) : 'Rien ne demande ton attention'}</p>
+      {rest.length > 0 && <p className="cc-brief__rest">{rest.map((r) => r.text).join(' · ')}</p>}
+      {go && (
+        <button type="button" className="btn btn--sm btn--raised cc-brief__go" onClick={go}>
+          {head.id === 'decisions' ? 'Arbitrer maintenant' : 'Voir les tâches'}
+        </button>
+      )}
+    </section>
   );
 }

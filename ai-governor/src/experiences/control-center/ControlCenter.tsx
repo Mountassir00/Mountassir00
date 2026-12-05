@@ -11,7 +11,8 @@ import {
 } from '@sdk';
 import { AnimatedNumber, NatureBadge, Segmented, Sparkline, StatusPill } from '@ds';
 import { bucketFor, delta, figures, natureOf, type Kind } from './data';
-import { DeltaPill, HeroStack, QuickActions, type HeroMetric } from './Hero';
+import { Briefing, DeltaPill, HeroStack, QuickActions, type HeroMetric } from './Hero';
+import { briefing } from './briefing';
 import { CapsuleChart } from './CapsuleChart';
 import { Donut, foldSlices } from './Donut';
 import { Goals } from './Goals';
@@ -137,6 +138,16 @@ export default function ControlCenter({ config, host }: ExperienceProps) {
             {!events.length && <span className="t-small t-muted">Aucun événement sur la période</span>}
           </div>
         </div>
+
+        <Briefing
+          host={host}
+          items={briefing({
+            pendingDecisions: decisions.length,
+            openIncidents,
+            failedTasks: tasks.filter((t) => t.status === 'failed' && (t.endedAt ?? 0) >= g.range.from).length,
+            costDelta: showEst ? d(cur.cost, prev.cost) : null,
+          })}
+        />
 
         <div className="cc__grid">
           <div className="cc-area cc-area--hero">
