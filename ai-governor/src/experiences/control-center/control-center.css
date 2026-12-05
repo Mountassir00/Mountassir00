@@ -7,6 +7,13 @@
 .cc-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .cc-toolbar__mix { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-left: auto; }
 
+/* briefing: one line on what needs the owner now */
+.cc-brief { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; padding: 14px 18px; border-radius: 18px; background: var(--c-raised); }
+.cc-brief__kicker { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c-ink-muted); }
+.cc-brief__head { margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--c-ink); }
+.cc-brief__rest { margin: 0; font-size: 0.9rem; color: var(--c-ink-muted); }
+.cc-brief__go { margin-left: auto; }
+
 /* grid */
 .cc__grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .cc-area { min-width: 0; }
