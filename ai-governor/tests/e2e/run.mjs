@@ -54,18 +54,21 @@ try {
   const page = await ctx.newPage();
   const errors = [];
   const llmRequests = [];
+  const externalRequests = [];
   const chunks = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('request', (r) => {
     const u = r.url();
     if (/anthropic\.com|openai\.com|generativelanguage|mistral\.ai/.test(u)) llmRequests.push(u);
+    if (/^(https?|wss?):/.test(u) && !u.startsWith(URL)) externalRequests.push(u);
     const m = /assets\/([A-Za-z]+)-[\w-]+\.js$/.exec(u);
     if (m) chunks.push(m[1]);
   });
   await page.goto(URL, { waitUntil: 'networkidle' });
   await page.waitForTimeout(800);
   EXPERIENCES = (await page.evaluate(() => window.__mag.views())).map((v) => [v.id, v.name, v.renderer]);
+  check('Politique de sécurité du contenu active', await page.evaluate(() => /connect-src 'self'/.test(document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content ?? '')));
   check('Vues installées découvertes', EXPERIENCES.length >= 5, `${EXPERIENCES.length} vues`);
 
   check('Seul le moteur de rendu actif est chargé au démarrage', !chunks.some((c) => /AiOffice|SystemMap|Kanban|SpatialWorkspace|three/i.test(c)), `chunks: ${[...new Set(chunks)].join(', ')}`);
@@ -125,7 +128,7 @@ try {
     check(`${name} : DOM < ${B.domNodes} nœuds`, sample.dom < B.domNodes, `${sample.dom}`);
     check(`${name} : tâches longues ≤ ${B.longTasks} sur 3 s`, sample.long <= B.longTasks, `${sample.long}, CPU ${cpu} %`);
     await page.screenshot({ path: join(OUT, `desktop-${id}.png`) });
-    await page.addScriptTag({ content: AXE });
+    await page.evaluate(AXE); // evaluate, not a script tag: the CSP blocks inline scripts
     const ax = await page.evaluate(async () => {
       const r = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] }, resultTypes: ['violations'] });
       return r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, help: v.help }));
@@ -137,12 +140,13 @@ try {
   const eventsAfter = await page.evaluate(() => window.__mag.eventCount());
   check('Aucun rechargement de page pendant les bascules', navs.length === 0, `${navs.length} navigation(s)`);
   check('Le journal d’événements continue (aucune perte, aucun redémarrage)', eventsAfter >= eventsBefore, `${eventsBefore} → ${eventsAfter}`);
+  check('Aucune requête hors de l’application (données locales)', externalRequests.length === 0, externalRequests.slice(0, 3).join(', '));
   check('Aucun appel LLM depuis l’interface', llmRequests.length === 0 && (await page.evaluate(() => window.__mag.uiModelCalls())) === 0, llmRequests.join(', '));
 
   // Drawers accessibility (decisions + inspector).
   await page.keyboard.press('d');
   await page.waitForTimeout(300);
-  await page.addScriptTag({ content: AXE });
+  await page.evaluate(AXE); // evaluate, not a script tag: the CSP blocks inline scripts
   {
     const ax = await page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] }, resultTypes: ['violations'] })).violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, help: v.help })));
     results.a11y.push({ page: 'decisions-drawer', violations: ax });
@@ -155,7 +159,7 @@ try {
   for (const [label, id] of [['Galerie', 'gallery'], ['Studio', 'studio'], ['Créer une expérience', 'builder'], ['Données', 'sources'], ['Réglages', 'settings']]) {
     await page.locator('.sidebar').getByRole('button', { name: label, exact: true }).click();
     await page.waitForTimeout(600);
-    await page.addScriptTag({ content: AXE });
+    await page.evaluate(AXE); // evaluate, not a script tag: the CSP blocks inline scripts
     const ax = await page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] }, resultTypes: ['violations'] })).violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, help: v.help })));
     results.a11y.push({ page: id, violations: ax });
     const serious = ax.filter((v) => v.impact === 'serious' || v.impact === 'critical');
@@ -197,7 +201,7 @@ try {
     const [id, name] = EXPERIENCES[i];
     await openView(pd, name);
     await pd.waitForTimeout(1000);
-    await pd.addScriptTag({ content: AXE });
+    await pd.evaluate(AXE); // evaluate, not a script tag: the CSP blocks inline scripts
     const ax = await pd.evaluate(async () => (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] }, resultTypes: ['violations'] })).violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, help: v.help })));
     results.a11y.push({ page: `dark-${id}`, violations: ax });
     const serious = ax.filter((v) => v.impact === 'serious' || v.impact === 'critical');

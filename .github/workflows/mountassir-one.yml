@@ -1,0 +1,27 @@
+name: mountassir-one
+
+on:
+  pull_request:
+    paths: ["mountassir-one/**", ".github/workflows/mountassir-one.yml"]
+  push:
+    branches: [main]
+    paths: ["mountassir-one/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mountassir-one
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e '.[dev]' pip-audit
+      - run: pytest
+      - name: Audit des dépendances (CVE connues)
+        run: pip-audit --skip-editable
