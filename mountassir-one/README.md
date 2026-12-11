@@ -16,6 +16,7 @@ pytest
 | `policy/engine.py` | 3 contrôles : avant récupération, pendant la préparation (audience, finalité, quasi-identifiants, escalade), avant envoi |
 | `representative/responder.py` | représentant externe : ne reçoit que le contexte autorisé, mention IA, message d'attente en cas d'escalade ou de panne |
 | `models/router.py` | repli entre modèles ; aucun modèle distant au-dessus de C2 |
+| `models/ollama.py` | modèle local réel via Ollama (HTTP, sans dépendance) ; « local » seulement si le serveur est sur la boucle locale |
 | `security/` | audit HMAC chaîné (fichier 0600), arrêt d'urgence, contenu non fiable, coffre-fort |
 
 Tests : les 12 scénarios critiques de la spec (§38) sont couverts, dans `tests/test_critical_scenarios.py`
