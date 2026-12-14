@@ -1,0 +1,20 @@
+/* Départements — all classes prefixed .dp */
+.dp { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.dp-top h2 { margin: 0; font-size: 1.18rem; font-weight: 720; letter-spacing: -0.015em; }
+.dp-meta { margin: 4px 0 10px; color: var(--c-ink-muted); font-size: 0.84rem; }
+.dp-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.dp-filters button { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--c-line); background: var(--c-raised); color: var(--c-ink); font-weight: 600; font-size: 0.82rem; cursor: pointer; }
+.dp-filters button[aria-pressed='true'] { background: var(--c-active); color: var(--c-active-ink); border-color: transparent; }
+.dp-filters button:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 1px; }
+.dp-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+.dp-card { --dp-tone: var(--c-ink-muted); background: var(--c-raised); border: 1px solid var(--card-border); border-left: 4px solid var(--dp-tone); border-radius: var(--radius-lg); padding: 12px 14px; display: grid; gap: 6px; min-width: 0; }
+.dp-card[data-stage='active'] { --dp-tone: var(--st-validating); }
+.dp-card[data-stage='dev'] { --dp-tone: var(--c-accent); }
+.dp-card__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dp-card h3 { margin: 0; font-size: 0.95rem; font-weight: 700; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.dp-num { font-family: var(--font-mono, monospace); font-size: 0.78rem; color: var(--c-ink-muted); }
+.dp-pill { font-size: 0.72rem; font-weight: 650; padding: 2px 8px; border-radius: 999px; background: var(--c-sunken); color: var(--c-ink); white-space: nowrap; }
+.dp-mission, .dp-real, .dp-deps { margin: 0; font-size: 0.84rem; overflow-wrap: anywhere; }
+.dp-real { color: var(--c-ink); }
+.dp-deps { color: var(--c-ink-muted); font-size: 0.78rem; }
+.dp-empty { color: var(--c-ink-muted); }
