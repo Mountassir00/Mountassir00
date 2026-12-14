@@ -8,7 +8,10 @@
  * inputs and tool outputs are never read into events.
  *
  * Measured: tokens per API response (deduplicated by message id), models,
- * tool calls, tool errors, sub-agent activity, turn durations.
+ * tool calls, tool errors, sub-agent activity, turn durations, turn outcome.
+ * A turn fails when the user interrupts it, an API error ends it, or its last
+ * step is an unanswered tool error. Text is only compared with Claude Code's
+ * fixed interrupt marker, never stored.
  * Estimated: costs (tokens × list price) and cache savings.
  */
 import type { AgentDef, Catalog, DepartmentDef, PastelSlot, SystemEdge, SystemNode } from '../catalog';
@@ -27,6 +30,7 @@ interface RawLine {
   isMeta?: boolean;
   agentId?: string;
   requestId?: string;
+  isApiErrorMessage?: boolean;
   message?: {
     id?: string;
     model?: string;
@@ -49,6 +53,19 @@ interface Block {
   tool_use_id?: string;
   is_error?: boolean;
   input?: Record<string, unknown>;
+}
+
+type Failure = 'interrupted' | 'api-error' | 'tool-error';
+const FAILURE_LABEL: Record<Failure, string> = {
+  interrupted: 'interrompu par l’utilisateur',
+  'api-error': 'erreur de l’API',
+  'tool-error': 'termine sur une erreur d’outil',
+};
+const INTERRUPT_MARKER = '[Request interrupted by user';
+
+function isInterrupt(content: unknown): boolean {
+  if (typeof content === 'string') return content.startsWith(INTERRUPT_MARKER);
+  return Array.isArray(content) && content.some((b: Block & { text?: unknown }) => b?.type === 'text' && typeof b.text === 'string' && b.text.startsWith(INTERRUPT_MARKER));
 }
 
 const TONES: PastelSlot[] = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'];
@@ -119,15 +136,18 @@ export function parseClaudeCodeTranscripts(files: Array<{ name: string; text: st
   for (const file of files) {
     const lines = file.text.split('\n');
     // Per-file turn tracking.
-    let turn: { id: string; start: number; last: number; agentId: string; dept: string; project: string; calls: number; tools: number; n: number } | null = null;
+    let turn: { id: string; start: number; last: number; agentId: string; dept: string; project: string; calls: number; tools: number; n: number; failure?: Failure; pendingToolError: boolean } | null = null;
     let turnN = 0;
     const toolNames = new Map<string, string>();
 
     const closeTurn = () => {
       if (!turn) return;
-      mk({ ts: turn.last, type: 'task.completed', origin: { kind: 'agent', id: turn.agentId }, actor: { kind: 'agent', id: turn.agentId },
-        taskId: turn.id, department: turn.dept, project: turn.project, status: 'succeeded', durationMs: turn.last - turn.start,
-        summary: `Tour ${turn.n} · ${turn.calls} réponse(s) modèle · ${turn.tools} outil(s)` }, `${turn.id}:end`);
+      const failure = turn.failure ?? (turn.pendingToolError ? 'tool-error' : undefined);
+      const counts = `${turn.calls} réponse(s) modèle · ${turn.tools} outil(s)`;
+      mk({ ts: turn.last, type: failure ? 'task.failed' : 'task.completed', origin: { kind: 'agent', id: turn.agentId }, actor: { kind: 'agent', id: turn.agentId },
+        taskId: turn.id, department: turn.dept, project: turn.project, status: failure ? 'failed' : 'succeeded', durationMs: turn.last - turn.start,
+        summary: failure ? `Tour ${turn.n} en échec : ${FAILURE_LABEL[failure]} · ${counts}` : `Tour ${turn.n} · ${counts}`,
+        ...(failure ? { attrs: { failure } } : {}) }, `${turn.id}:end`);
       mk({ ts: turn.last + 1, type: 'agent.state', origin: { kind: 'agent', id: turn.agentId }, actor: { kind: 'agent', id: turn.agentId },
         department: turn.dept, project: turn.project, status: 'info', summary: 'En attente de la prochaine demande', attrs: { status: 'waiting', taskId: '' } }, `${turn.id}:wait`);
       turn = null;
@@ -186,14 +206,22 @@ export function parseClaudeCodeTranscripts(files: Array<{ name: string; text: st
             const node = toolNode(tool);
             mk({ ts, type: 'tool.call', origin: actor, actor, destination: node.ref, department: deptId, project, taskId: turn?.id, status: 'failed',
               summary: `${tool} : résultat en erreur`, attrs: { tool } }, `${o.uuid}:err`);
+            if (turn && !sub) turn.pendingToolError = true;
           }
+        }
+        if (!sub && isInterrupt(o.message?.content)) {
+          if (turn) {
+            turn.failure ??= 'interrupted';
+            turn.last = Math.max(turn.last, ts);
+          }
+          continue;
         }
         const isPrompt = !sub && !o.isMeta && results.length === 0 && (typeof o.message?.content === 'string' || content.some((b) => b?.type === 'text'));
         if (isPrompt) {
           closeTurn();
           turnN++;
           const id = `${agentId}:turn-${turnN}`;
-          turn = { id, start: ts, last: ts, agentId, dept: deptId, project, calls: 0, tools: 0, n: turnN };
+          turn = { id, start: ts, last: ts, agentId, dept: deptId, project, calls: 0, tools: 0, n: turnN, pendingToolError: false };
           mk({ ts, type: 'task.created', origin: { kind: 'user', id: 'you' }, actor, taskId: id, department: deptId, project, status: 'pending',
             summary: `Tour ${turnN}`, attrs: { title: `${project} · tour ${turnN}` } }, `${id}:c`);
           mk({ ts, type: 'task.started', origin: actor, actor, taskId: id, department: deptId, project, status: 'started', summary: `Tour ${turnN}` }, `${id}:s`);
@@ -204,7 +232,14 @@ export function parseClaudeCodeTranscripts(files: Array<{ name: string; text: st
       // assistant
       const msgId = o.message?.id ?? o.requestId ?? o.uuid ?? `${session}-${ts}`;
       const model = o.message?.model && o.message.model !== '<synthetic>' ? o.message.model : undefined;
-      if (turn) turn.last = Math.max(turn.last, ts);
+      if (turn) {
+        turn.last = Math.max(turn.last, ts);
+        if (!sub) {
+          // A model reply after a tool error means the agent handled it.
+          turn.pendingToolError = false;
+          if (o.isApiErrorMessage) turn.failure ??= 'api-error';
+        }
+      }
       if (model) {
         models.add(model);
         addEdge(agentId, model, 'calls');
@@ -282,7 +317,7 @@ export class ClaudeCodeImportSource implements DataSource {
     observable: [
       'Tokens par réponse (entrée, sortie, lecture et écriture cache) — mesurés',
       'Modèles utilisés, outils appelés, erreurs d’outils, sous-agents',
-      'Durée des tours de conversation',
+      'Durée et issue des tours (réussi, interrompu, erreur API, erreur d’outil non rattrapée)',
     ],
     notObservable: [
       'Dépense facturée (le coût affiché est estimé au prix catalogue)',

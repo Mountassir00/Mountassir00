@@ -120,6 +120,33 @@ describe('redaction', () => {
   });
 });
 
+describe('claude code import: turn outcome', () => {
+  const t = (s: number) => `2026-11-24T10:00:${String(s).padStart(2, '0')}Z`;
+  const base = { sessionId: 's1', cwd: '/home/me/proj' };
+  const user = (s: number, content: unknown) => ({ type: 'user', timestamp: t(s), ...base, message: { content } });
+  const reply = (s: number, id: string, extra: object = {}) => ({ type: 'assistant', timestamp: t(s), ...base, ...extra,
+    message: { id, model: 'claude-opus-5-5', content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 10, output_tokens: 5 } } });
+  const toolUse = (s: number, id: string) => ({ type: 'assistant', timestamp: t(s), ...base,
+    message: { id: `m-${id}`, model: 'claude-opus-5-5', content: [{ type: 'tool_use', id, name: 'Bash', input: {} }], usage: { input_tokens: 1, output_tokens: 1 } } });
+  const toolErr = (s: number, id: string) => user(s, [{ type: 'tool_result', tool_use_id: id, is_error: true }]);
+  const outcomes = (lines: object[]) =>
+    parseClaudeCodeTranscripts([{ name: 's.jsonl', text: lines.map((l) => JSON.stringify(l)).join('\n') }])
+      .events.filter((e) => e.type === 'task.completed' || e.type === 'task.failed')
+      .map((e) => (e.type === 'task.failed' ? String(e.attrs?.failure) : 'ok'));
+
+  it('keeps a normal turn and a recovered tool error as succeeded', () => {
+    expect(outcomes([user(0, 'a'), reply(1, 'r1'), user(2, 'b'), toolUse(3, 'x'), toolErr(4, 'x'), reply(5, 'r2')])).toEqual(['ok', 'ok']);
+  });
+  it('fails a turn interrupted by the user, without counting the marker as a new turn', () => {
+    expect(outcomes([user(0, 'a'), toolUse(1, 'x'), user(2, [{ type: 'text', text: '[Request interrupted by user for tool use]' }]), user(3, 'b'), reply(4, 'r')]))
+      .toEqual(['interrupted', 'ok']);
+  });
+  it('fails a turn ended by an API error or an unanswered tool error', () => {
+    expect(outcomes([user(0, 'a'), { type: 'assistant', timestamp: t(1), ...base, isApiErrorMessage: true, message: { model: '<synthetic>', content: [] } }])).toEqual(['api-error']);
+    expect(outcomes([user(0, 'a'), toolUse(1, 'x'), toolErr(2, 'x')])).toEqual(['tool-error']);
+  });
+});
+
 describe('command gateway', () => {
   const base: DispatchContext = { role: 'owner', mode: 'live', sourceAcceptsCommands: true, sourceLabel: 'démo', interaction: 'click' };
   it('denies everything in replay', () => {
